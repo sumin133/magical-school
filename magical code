@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>올빼미 시계탑 마법학교</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@700;800&family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: 으스스하고 조용한 고딕 동화, 문장은 짧고 낮은 목소리
+IDEA: 자정 전에 말로만 열리는 문들을 지나 시계탑에 닿는 3D 탈출 게임
+PICTURE: 화면 전체가 촛불과 달빛이 비치는 돌 성, 카드는 낡은 양피지 대신 검은 석판
+COLOUR and TYPE: 거의 검정인 보라 바탕, 뼈 같은 흰색 글씨, 진홍 버튼, 달빛 파랑 강조 / Nanum Myeongjo + Noto Sans KR
+LAYOUT: 전체 화면 캔버스, 위 HUD, 아래 가운데 상호작용 버튼, 가운데 모달
+*/
+:root{color-scheme:dark;--bg:#0b0a10;--card:#17131f;--ink:#ece4d4;--mut:#a79fb3;--red:#9b2335;--moon:#a9c1e0;--line:#3a3346}
+:root[data-theme=light]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans KR",system-ui,sans-serif}
+#game{position:fixed;inset:0}
+#game canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+h1,h2,h3{font-family:"Nanum Myeongjo",serif;font-weight:800;line-height:1.1;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,6vw,46px)}
+h2{font-size:clamp(24px,4.2vw,32px)}
+.btn{font:700 17px/1 "Noto Sans KR",sans-serif;border:2px solid var(--ink);border-radius:10px;padding:13px 20px;min-height:48px;background:var(--red);color:var(--ink);cursor:pointer;box-shadow:0 4px 0 #000}
+.btn:active{transform:translateY(2px);box-shadow:0 2px 0 #000}
+.btn.alt{background:transparent}
+.btn:disabled{opacity:.5;cursor:default}
+.btn:focus-visible,input:focus-visible,.sw:focus-visible,button:focus-visible{outline:3px solid var(--moon);outline-offset:2px}
+kbd{display:inline-grid;place-items:center;min-width:26px;height:26px;padding:0 6px;border-radius:6px;background:var(--ink);color:var(--bg);font:700 14px "Noto Sans KR",sans-serif;margin-right:8px}
+.overlay{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:rgba(5,4,8,.62);z-index:20}
+.overlay[hidden]{display:none}
+.card{position:relative;background:var(--card);color:var(--ink);border:2px solid var(--line);border-radius:18px;box-shadow:0 0 0 1px #000,0 30px 80px rgba(0,0,0,.6);width:min(580px,100%);max-height:calc(100dvh - 40px);overflow:auto;padding:clamp(22px,4vw,32px)}
+.eyebrow{display:inline-block;color:var(--moon);font-size:14px;font-weight:700;margin-bottom:10px}
+.lead{color:var(--mut);margin:12px 0 18px}
+.setup{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:18px;align-items:center}
+label.f{display:block;font-weight:700;font-size:14px;margin:12px 0 6px}
+input[type=text]{width:100%;font:16px "Noto Sans KR",sans-serif;padding:11px 12px;border:2px solid var(--line);border-radius:10px;background:#0f0c15;color:var(--ink)}
+.sws{display:flex;flex-wrap:wrap;gap:8px}
+.sw{width:34px;height:34px;border-radius:50%;border:2px solid #000;cursor:pointer;padding:0}
+.sw[aria-pressed=true]{box-shadow:0 0 0 3px var(--card),0 0 0 5px var(--ink)}
+.chk{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:14px;font-weight:700;cursor:pointer;min-height:32px}
+.chk input{width:20px;height:20px;accent-color:#9b2335}
+.pv{position:relative;width:100px;height:170px;margin:auto}
+.pv i{position:absolute;display:block}
+.pv .hat{left:30px;top:0;width:40px;height:40px;background:#17141d;clip-path:polygon(50% 0,100% 100%,0 100%);border-bottom:4px solid #2b2533}
+.pv .brim{left:18px;top:38px;width:64px;height:8px;border-radius:50%;background:#17141d;border:1px solid #3a3346}
+.pv .hair{left:31px;top:34px;width:38px;height:40px;border-radius:50% 50% 40% 40%;background:var(--hair)}
+.pv .face{left:34px;top:42px;width:32px;height:34px;border-radius:50%;background:var(--skin)}
+.pv .face::after{content:"";position:absolute;left:8px;top:14px;width:4px;height:5px;border-radius:2px;background:#14101a;box-shadow:12px 0 #14101a}
+.pv .scarf{left:30px;top:76px;width:40px;height:10px;border-radius:6px;background:var(--scarf);z-index:2}
+.pv .scarf2{left:52px;top:80px;width:9px;height:26px;border-radius:3px;background:var(--scarf);z-index:2}
+.pv .robe{left:22px;top:78px;width:56px;height:86px;background:#17141d;clip-path:polygon(28% 0,72% 0,100% 100%,0 100%);border-radius:4px}
+.pv.nohat .hat,.pv.nohat .brim{display:none}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:22px}
+.hint{font-size:14px;color:var(--mut)}
+#err{color:#ff7d8f;font-weight:700;margin-top:12px}
+#hud{position:fixed;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;gap:8px;pointer-events:none;z-index:5;flex-wrap:wrap}
+#hud>div{display:flex;gap:8px;flex-wrap:wrap}
+.chip{background:rgba(23,19,31,.88);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:7px 14px;font:700 14px "Noto Sans KR",sans-serif;white-space:nowrap}
+#timeChip{font-family:"Nanum Myeongjo",serif;font-size:16px;color:var(--moon)}
+button.chip{pointer-events:auto;cursor:pointer;min-height:40px}
+#toast{position:fixed;left:50%;top:70px;transform:translate(-50%,-10px);opacity:0;transition:.5s;text-align:center;z-index:6;pointer-events:none;width:max-content;max-width:calc(100vw - 32px);text-shadow:0 2px 12px #000}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+#toast h3{font-size:clamp(24px,4vw,30px)}
+#toast p{margin:6px 0 0;font-size:14px;color:var(--mut)}
+#prompt{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:6;max-width:calc(100vw - 32px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#prompt[hidden]{display:none}
+#keys{position:fixed;left:12px;bottom:12px;z-index:5;font-size:13px;color:var(--mut);background:rgba(11,10,16,.8);border:1px solid var(--line);border-radius:10px;padding:6px 10px;pointer-events:none}
+#joyzone{position:fixed;left:0;bottom:0;width:45vw;height:50vh;z-index:4;touch-action:none;display:none}
+#joybase{position:fixed;width:110px;height:110px;margin:-55px 0 0 -55px;border-radius:50%;background:rgba(236,228,212,.12);border:2px solid rgba(236,228,212,.4);pointer-events:none;z-index:4}
+#knob{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;background:var(--ink)}
+#jumpBtn{position:fixed;right:18px;bottom:96px;z-index:6;display:none;width:72px;height:72px;border-radius:50%;padding:0}
+@media (pointer:coarse){#joyzone,#jumpBtn{display:block}#keys{display:none}}
+.x{position:absolute;right:14px;top:14px;width:44px;height:44px;border-radius:10px;border:2px solid var(--line);background:transparent;color:var(--ink);font:20px "Noto Sans KR",sans-serif;cursor:pointer}
+.say{font-family:"Nanum Myeongjo",serif;font-size:18px;line-height:1.7;margin:16px 0 0;white-space:pre-line}
+.mic{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin-top:20px;font-size:18px;min-height:56px}
+.mic svg{width:22px;height:22px}
+.mic.on{background:#c43a50;animation:pulse 1s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 8px rgba(196,58,80,.25)}}
+.typeRow{display:flex;gap:8px;margin-top:12px}
+.typeRow input{flex:1}
+.typeRow .btn{flex:none;padding:0 16px}
+#heard{margin:12px 0 0;font-size:14px;color:var(--mut);min-height:22px}
+#spellMsg{margin:8px 0 0;font-family:"Nanum Myeongjo",serif;font-size:17px;min-height:26px;color:var(--moon)}
+.gauge{margin-top:16px}
+.gauge[hidden]{display:none}
+.gbar{height:14px;border-radius:7px;background:#0f0c15;border:1px solid var(--line);overflow:hidden}
+.gfill{height:100%;width:0;background:linear-gradient(90deg,#6f8fc4,#c43a50);transition:width .1s}
+.jlist{list-style:none;padding:0;margin:16px 0 0;display:grid;gap:10px}
+.jlist li{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.jlist b{display:block;font-family:"Nanum Myeongjo",serif;font-size:16px;color:var(--moon)}
+.jlist span{white-space:pre-line;font-size:15px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:20px 0 0;padding:14px 0;border-block:1px solid var(--line);text-align:center}
+.stats b{display:block;font-family:"Nanum Myeongjo",serif;font-size:26px;color:var(--moon)}
+.stats span{font-size:13px;color:var(--mut)}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:15}
+@media(max-width:600px){.setup{grid-template-columns:minmax(0,1fr)}.pv{order:-1}}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}.mic.on{animation:none}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="flash"></div>
+
+<div id="hud" aria-live="polite">
+  <div><span class="chip" id="roomChip">입구 홀</span><span class="chip" id="timeChip">밤 11:40</span></div>
+  <div><span class="chip">BETA v0.1</span><button class="chip" id="noteBtn" type="button">단서 수첩</button><button class="chip" id="helpBtn" type="button">조작법</button></div>
+</div>
+<div id="toast"><h3></h3><p></p></div>
+<button id="prompt" class="btn" type="button" hidden><kbd>E</kbd><span></span></button>
+<div id="keys">WASD 이동 · Shift 달리기 · Space 점프 · E 살펴보기 · J 단서 수첩 · 드래그로 시점 · 휠로 확대</div>
+<div id="joyzone"></div>
+<div id="joybase" hidden><div id="knob"></div></div>
+<button id="jumpBtn" class="btn" type="button" aria-label="점프">점프</button>
+
+<div class="overlay" id="start">
+  <form class="card" id="startForm">
+    <span class="eyebrow">BETA v0.1 · 3D 탈출 게임</span>
+    <h1>올빼미 시계탑 마법학교</h1>
+    <p class="lead">입학식 날 밤, 기차를 놓쳐 혼자 늦게 도착했다. 자정 종이 울리기 전에 시계탑 꼭대기 입학식장까지 가야 한다. 그런데 이 학교의 문은 손으로 열리지 않는다. <b style="color:var(--ink)">소리 내어 말한 주문으로만</b> 열린다.</p>
+    <div class="setup">
+      <div>
+        <label class="f" for="nick">이름</label>
+        <input type="text" id="nick" maxlength="12" placeholder="신입생" autocomplete="off">
+        <label class="f">피부</label><div class="sws" data-k="skin"></div>
+        <label class="f">머리카락</label><div class="sws" data-k="hair"></div>
+        <label class="f">목도리</label><div class="sws" data-k="scarf"></div>
+        <label class="chk"><input type="checkbox" id="hatChk"> 마법사 모자 쓰기</label>
+      </div>
+      <div class="pv" id="pv" aria-hidden="true"><i class="robe"></i><i class="hair"></i><i class="face"></i><i class="scarf"></i><i class="scarf2"></i><i class="hat"></i><i class="brim"></i></div>
+    </div>
+    <div class="row"><button class="btn" type="submit">학교에 들어가기</button></div>
+    <p class="hint" style="margin:14px 0 0">주문은 마이크로 외쳐요. 마이크를 쓸 수 없는 환경이면 입력해서 말할 수 있어요.</p>
+    <div id="err" hidden></div>
+  </form>
+</div>
+
+<div class="overlay" id="panel" hidden>
+  <div class="card" role="dialog" aria-modal="true">
+    <button class="x" type="button" data-close aria-label="닫기">✕</button>
+    <div id="panelBody"></div>
+    <div class="row"><button class="btn alt" type="button" data-close>닫기</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="spell" hidden>
+  <div class="card" role="dialog" aria-modal="true">
+    <button class="x" type="button" data-close aria-label="닫기">✕</button>
+    <span class="eyebrow" id="spellWho"></span>
+    <h2 id="spellTitle"></h2>
+    <p class="say" id="spellText"></p>
+    <button class="btn mic" type="button" id="micBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>주문 외치기</span></button>
+    <div class="gauge" id="gauge" hidden><div class="hint" style="margin-bottom:6px">목소리 크기</div><div class="gbar"><div class="gfill" id="gfill"></div></div></div>
+    <p id="heard"></p>
+    <form class="typeRow" id="typeForm"><input type="text" id="typeIn" placeholder="마이크가 안 되면 여기에 주문을 입력" autocomplete="off" aria-label="주문 입력"><button class="btn alt" type="submit">말하기</button></form>
+    <p id="spellMsg" aria-live="polite"></p>
+  </div>
+</div>
+
+<div class="overlay" id="journal" hidden>
+  <div class="card" role="dialog" aria-modal="true">
+    <button class="x" type="button" data-close aria-label="닫기">✕</button>
+    <span class="eyebrow">단서 수첩</span>
+    <h2>지금까지 알아낸 것</h2>
+    <ul class="jlist" id="jlist"></ul>
+  </div>
+</div>
+
+<div class="overlay" id="ending" hidden>
+  <div class="card" role="dialog" aria-modal="true">
+    <span class="eyebrow">자정 · 입학식장</span>
+    <h1>입학을 환영합니다</h1>
+    <p class="say" id="endText"></p>
+    <div class="stats"><div><b id="stTime">0:00</b><span>걸린 시간</span></div><div><b id="stCast">0</b><span>외친 주문</span></div><div><b id="stVoice">0</b><span>목소리로 외친 횟수</span></div></div>
+    <div class="row"><button class="btn" type="button" id="againBtn">처음부터 다시</button></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const SKIN=['#f6d7bd','#e8b98f','#c58a5e','#8b5a3c'];
+const HAIR=['#1b1512','#5a3a22','#c9a46a','#8c2f2f','#d9d4cc'];
+const SCARF=['#9b2335','#2f5d8a','#3f6b45','#b8892d','#5b3f7a'];
+const me=Object.assign({nick:'',skin:SKIN[0],hair:HAIR[0],scarf:SCARF[0],hat:true},LS.get('owl-me',{}));
+const pal={skin:SKIN,hair:HAIR,scarf:SCARF};
+function drawSetup(){
+  document.querySelectorAll('.sws').forEach(b=>{const k=b.dataset.k;b.innerHTML=pal[k].map(c=>`<button type="button" class="sw" style="background:${c}" data-c="${c}" aria-label="${c}" aria-pressed="${me[k]===c}"></button>`).join('')});
+  const pv=$('#pv');['skin','hair','scarf'].forEach(k=>pv.style.setProperty('--'+k,me[k]));pv.classList.toggle('nohat',!me.hat);
+}
+document.querySelectorAll('.sws').forEach(b=>b.addEventListener('click',e=>{const s=e.target.closest('.sw');if(!s)return;me[b.dataset.k]=s.dataset.c;drawSetup()}));
+$('#hatChk').checked=me.hat;$('#hatChk').addEventListener('change',e=>{me.hat=e.target.checked;drawSetup()});
+$('#nick').value=me.nick;drawSetup();
+
+if(typeof THREE==='undefined'){const e=$('#err');e.textContent='3D 엔진을 불러오지 못했어요. 새로고침해 주세요.';e.hidden=false}else{
+const T=THREE;
+const renderer=new T.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));renderer.setSize(innerWidth,innerHeight);
+$('#game').appendChild(renderer.domElement);
+const scene=new T.Scene();scene.background=new T.Color('#07060b');scene.fog=new T.FogExp2('#07060b',.042);
+const camera=new T.PerspectiveCamera(60,innerWidth/innerHeight,.1,200);
+scene.add(new T.HemisphereLight(0x8a90b8,0x120e14,.38));
+const moon=new T.DirectionalLight(0x9fb3ff,.28);moon.position.set(-10,20,10);scene.add(moon);
+const lantern=new T.PointLight(0xffb36b,1.25,13,1.4);scene.add(lantern);
+
+const pc={};const phong=(c,o)=>o?new T.MeshPhongMaterial(Object.assign({color:c,shininess:4},o)):(pc[c]||(pc[c]=new T.MeshPhongMaterial({color:c,shininess:4})));
+const basic=(c,o)=>new T.MeshBasicMaterial(Object.assign({color:c},o||{}));
+const box=(w,h,d,m)=>new T.Mesh(new T.BoxGeometry(w,h,d),m.isMaterial?m:phong(m));
+const walls=[],blockers=[],inter=[];
+function canvasTex(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');draw(x,w,h);const t=new T.CanvasTexture(c);t.anisotropy=4;t.userData={c,x};return t}
+function fit(x,t,maxW,size,font){let s=size;const f=()=>x.font=font.replace('@',s);f();while(x.measureText(t).width>maxW&&s>12){s-=2;f()}}
+const MJ='800 @px "Nanum Myeongjo", serif',NS='700 @px "Noto Sans KR", sans-serif';
+function rep(base,rx,ry){const t=base.clone();t.needsUpdate=true;t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(rx,ry);return t}
+const stoneT=canvasTex(256,256,x=>{x.fillStyle='#1d1a22';x.fillRect(0,0,256,256);for(let r=0;r<8;r++){const off=r%2?32:0;for(let c=-1;c<5;c++){const v=52+Math.random()*24|0;x.fillStyle=`rgb(${v},${v-4},${v+6})`;x.fillRect(c*64+off+2,r*32+2,60,28)}}});
+const floorT=canvasTex(256,256,x=>{x.fillStyle='#141117';x.fillRect(0,0,256,256);for(let r=0;r<4;r++)for(let c=0;c<4;c++){const v=40+Math.random()*18|0;x.fillStyle=`rgb(${v},${v-3},${v+4})`;x.fillRect(c*64+2,r*64+2,60,60)}});
+function tag(text,sub){const W=512,H=sub?160:104;const tex=canvasTex(W,H,(x,w,h)=>{x.fillStyle='rgba(15,12,21,.85)';x.beginPath();x.roundRect?x.roundRect(6,6,w-12,h-12,22):x.rect(6,6,w-12,h-12);x.fill();x.strokeStyle='#a9c1e0';x.lineWidth=3;x.stroke();x.fillStyle='#ece4d4';x.textAlign='center';x.textBaseline='middle';fit(x,text,w-60,48,MJ);x.fillText(text,w/2,sub?h*.38:h/2+2);if(sub){fit(x,sub,w-60,28,NS);x.fillStyle='#a9c1e0';x.fillText(sub,w/2,h*.72)}});const s=new T.Sprite(new T.SpriteMaterial({map:tex,transparent:true,depthWrite:false}));s.scale.set(2.4,2.4*H/W,1);return s}
+
+/* ---------- 방 ---------- */
+const ROOMS=[
+ {id:'A',name:'입구 홀',sub:'학교는 숨소리 하나 없이 고요하다',x0:-8,x1:8,z0:0,z1:14,lit:.75},
+ {id:'B',name:'말하는 액자 복도',sub:'액자 속 눈동자가 당신을 따라온다',x0:-4,x1:4,z0:-22,z1:0,lit:0},
+ {id:'C',name:'물약 교실',sub:'식은 솥에서 아직 쓴 냄새가 난다',x0:-10,x1:10,z0:-38,z1:-22,lit:0},
+ {id:'D',name:'거울의 서고',sub:'책들이 숨을 죽인 채 떠 있다',x0:-11,x1:11,z0:-58,z1:-38,lit:0},
+ {id:'E',name:'시계탑 꼭대기',sub:'자정까지 얼마 남지 않았다',x0:-8,x1:8,z0:-74,z1:-58,lit:0}
+];
+const WH=7,DW=3,DH=4.2;
+function seg(x0,z0,x1,z1,h,y0){
+  const hz=z0===z1,len=hz?Math.abs(x1-x0):Math.abs(z1-z0);
+  const m=new T.Mesh(new T.BoxGeometry(hz?len:.6,h,hz?.6:len),phong('#a59fb0',{map:rep(stoneT,len/4,h/4)}));
+  m.position.set((x0+x1)/2,y0+h/2,(z0+z1)/2);scene.add(m);walls.push(m);
+}
+function frame(x,z,alongX){
+  const fm=phong('#4a4352');
+  [-1,1].forEach(s=>{const p=box(.4,DH,.8,fm);if(alongX)p.position.set(x+s*(DW/2+.1),DH/2,z);else{p.rotation.y=Math.PI/2;p.position.set(x,DH/2,z+s*(DW/2+.1))}scene.add(p)});
+  [-1,1].forEach(s=>{const a=box(1.9,.35,.8,fm);a.rotation.z=s*-.55;if(alongX)a.position.set(x+s*.8,DH+.45,z);else{a.rotation.set(0,Math.PI/2,0);a.rotateZ(s*-.55);a.position.set(x,DH+.45,z+s*.8)}scene.add(a)});
+}
+function wallX(x0,x1,z,door){x0-=.3;x1+=.3;if(!door){seg(x0,z,x1,z,WH,0);return}seg(x0,z,-DW/2,z,WH,0);seg(DW/2,z,x1,z,WH,0);seg(-DW/2,z,DW/2,z,WH-DH,DH);frame(0,z,true)}
+const DOORS=[];
+function makeDoor(z,i){
+  const piv=new T.Group();piv.position.set(-DW/2,0,z);
+  const wood=phong('#3a2618'),iron=phong('#1a171d');
+  const d=box(DW,DH,.25,wood);d.position.set(DW/2,DH/2,0);piv.add(d);
+  [.9,3.2].forEach(y=>{const b=box(DW,.14,.3,iron);b.position.set(DW/2,y,0);piv.add(b)});
+  const ring=new T.Mesh(new T.TorusGeometry(.16,.035,8,18),iron);ring.position.set(DW-.45,2,.2);piv.add(ring);
+  const rune=new T.Mesh(new T.CircleGeometry(.32,24),basic('#6f8fc4',{transparent:true,opacity:.55}));rune.position.set(DW/2,3.6,.14);piv.add(rune);
+  scene.add(piv);walls.push(d);
+  const D={z,i,open:false,piv,rune,mesh:d,prog:0,shake:0};DOORS.push(D);return D;
+}
+function buildRooms(){
+  ROOMS.forEach((R,i)=>{
+    const w=R.x1-R.x0,d=R.z1-R.z0;
+    const fl=new T.Mesh(new T.PlaneGeometry(w,d),phong('#8d8696',{map:rep(floorT,w/4,d/4)}));fl.rotation.x=-Math.PI/2;fl.position.set((R.x0+R.x1)/2,0,(R.z0+R.z1)/2);scene.add(fl);
+    seg(R.x0,R.z0,R.x0,R.z1,WH,0);seg(R.x1,R.z0,R.x1,R.z1,WH,0);
+    R.light=new T.PointLight(0xffb070,0,26,1.2);R.light.position.set((R.x0+R.x1)/2,5.2,(R.z0+R.z1)/2);scene.add(R.light);R.flames=[];
+  });
+  wallX(-8,8,14,false);
+  const bounds=[[0,-8,8],[-22,-10,10],[-38,-11,11],[-58,-11,11],[-74,-8,8]];
+  bounds.forEach(([z,a,b],i)=>{wallX(a,b,z,true);makeDoor(z,i)});
+}
+const windowT=canvasTex(128,256,(x,w,h)=>{x.clearRect(0,0,w,h);x.beginPath();x.moveTo(10,250);x.lineTo(10,100);x.quadraticCurveTo(10,30,64,6);x.quadraticCurveTo(118,30,118,100);x.lineTo(118,250);x.closePath();const g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,'#7f9fd6');g.addColorStop(1,'#1c2b4a');x.fillStyle=g;x.fill();x.lineWidth=8;x.strokeStyle='#0d0b10';x.stroke();x.lineWidth=5;x.beginPath();x.moveTo(64,10);x.lineTo(64,250);x.moveTo(10,140);x.lineTo(118,140);x.stroke()});
+function win(x,z,ry){const m=new T.Mesh(new T.PlaneGeometry(1.5,3),basic('#fff',{map:windowT,transparent:true}));m.position.set(x,3.6,z);m.rotation.y=ry;scene.add(m)}
+function candelabra(x,z,R){
+  const g=new T.Group();g.position.set(x,0,z);const ir=phong('#221e26'),wax=phong('#e9e1d0');
+  const base=new T.Mesh(new T.CylinderGeometry(.28,.36,.12,12),ir);base.position.y=.06;
+  const pole=new T.Mesh(new T.CylinderGeometry(.05,.05,1.7,8),ir);pole.position.y=.9;
+  const arm=box(.9,.05,.05,ir);arm.position.y=1.6;g.add(base,pole,arm);
+  [-.42,0,.42].forEach(cx=>{const c=new T.Mesh(new T.CylinderGeometry(.05,.05,.28,8),wax);c.position.set(cx,1.78+(cx?0:.08),0);const f=new T.Mesh(new T.SphereGeometry(.06,8,6),basic('#ffb347'));f.scale.set(1,1.9,1);f.position.set(cx,2.0+(cx?0:.08),0);f.visible=R.lit>0;g.add(c,f);R.flames.push(f)});
+  scene.add(g);blockers.push({x,z,r:.45});
+}
+function owl(x,z){
+  const g=new T.Group();g.position.set(x,0,z);const st=phong('#5c5664');
+  const p=box(1,1.2,1,phong('#3b3542'));p.position.y=.6;
+  const b=new T.Mesh(new T.SphereGeometry(.45,16,12),st);b.scale.set(1,1.25,.9);b.position.y=1.72;
+  const h=new T.Mesh(new T.SphereGeometry(.34,16,12),st);h.position.y=2.35;
+  [-1,1].forEach(s=>{const e=new T.Mesh(new T.ConeGeometry(.09,.26,8),st);e.position.set(s*.2,2.68,0);e.rotation.z=-s*.3;const eye=new T.Mesh(new T.SphereGeometry(.07,10,8),basic('#ffcc55'));eye.position.set(s*.13,2.38,.28);g.add(e,eye)});
+  const bk=new T.Mesh(new T.ConeGeometry(.05,.14,6),phong('#8a6a3a'));bk.rotation.x=Math.PI/2+.4;bk.position.set(0,2.28,.33);
+  g.add(p,b,h,bk);scene.add(g);blockers.push({x,z,r:.85});return g;
+}
+
+/* ---------- 캐릭터 ---------- */
+function makeWizard(o){
+  const g=new T.Group(),sk=phong(o.skin),robe=phong('#1c1824'),skirtM=phong('#1c1824',{side:T.DoubleSide}),dark=phong('#0d0b10'),hair=phong(o.hair),sc=phong(o.scarf);
+  const leg=x=>{const p=new T.Group();p.position.set(x,.95,0);const l=new T.Mesh(new T.CylinderGeometry(.09,.08,.85,10),dark);l.position.y=-.45;const s=box(.18,.12,.3,dark);s.position.set(0,-.88,.06);p.add(l,s);g.add(p);return p};
+  const legL=leg(-.14),legR=leg(.14);
+  const skirt=new T.Mesh(new T.CylinderGeometry(.3,.52,.85,18,1,true),skirtM);skirt.position.y=.74;
+  const torso=new T.Mesh(new T.CylinderGeometry(.24,.31,.7,18),robe);torso.position.y=1.48;
+  const sh=new T.Mesh(new T.SphereGeometry(.27,18,10,0,Math.PI*2,0,Math.PI/2),robe);sh.scale.set(1.08,.55,.85);sh.position.y=1.8;
+  const scarf=new T.Mesh(new T.TorusGeometry(.17,.07,8,20),sc);scarf.rotation.x=Math.PI/2;scarf.position.y=1.9;
+  const tail=box(.12,.42,.05,sc);tail.position.set(.1,1.66,.24);tail.rotation.z=.12;
+  const neck=new T.Mesh(new T.CylinderGeometry(.08,.08,.14,10),sk);neck.position.y=1.98;
+  const head=new T.Mesh(new T.SphereGeometry(.27,20,16),sk);head.scale.set(1,1.08,1);head.position.y=2.25;
+  const hcap=new T.Mesh(new T.SphereGeometry(.29,20,12,0,Math.PI*2,0,Math.PI*.55),hair);hcap.position.set(0,2.28,-.02);
+  const hback=new T.Mesh(new T.SphereGeometry(.27,16,12),hair);hback.scale.set(1.02,1,.7);hback.position.set(0,2.18,-.1);
+  [-1,1].forEach(s=>{const e=new T.Mesh(new T.SphereGeometry(.035,8,6),dark);e.position.set(s*.09,2.24,.25);g.add(e)});
+  const arm=x=>{const p=new T.Group();p.position.set(x,1.78,0);p.rotation.z=x>0?.1:-.1;const a=new T.Mesh(new T.CylinderGeometry(.085,.11,.64,10),robe);a.position.y=-.32;const hd=new T.Mesh(new T.SphereGeometry(.085,10,8),sk);hd.position.y=-.68;p.add(a,hd);g.add(p);return p};
+  const armL=arm(-.37),armR=arm(.37);
+  g.add(skirt,torso,sh,scarf,tail,neck,head,hcap,hback);
+  if(o.hat){const hm=phong('#15121b');const c=new T.Mesh(new T.ConeGeometry(.27,.72,18),hm);c.position.set(.03,2.78,-.02);c.rotation.z=-.16;const br=new T.Mesh(new T.CylinderGeometry(.48,.48,.03,26),hm);br.position.y=2.44;const band=new T.Mesh(new T.CylinderGeometry(.27,.28,.07,18),sc);band.position.y=2.5;g.add(c,br,band)}
+  g.userData={armL,armR,legL,legR};return g;
+}
+
+/* ---------- 상태 ---------- */
+let player=null,shadow=null,px=0,pz=10,py=0,vy=0,ground=true,rot=Math.PI,phase=0;
+let camYaw=0,camPitch=.36,camDist=6.5,curDist=14,started=false,paused=true,curRoom='',near=null;
+const keys={};let wantJump=false;const joy={x:0,y:0};
+let t0=0,casts=0,voiceCasts=0,opened=0,riddles=[false,false,false],pour=[],potionDone=false,books=[false,false,false],finalStage=0,ended=false;
+const TIMES=['11:40','11:45','11:50','11:54','11:58','12:00'];
+const notes=[];
+function note(key,title,body){if(notes.some(n=>n.key===key))return;notes.push({key,title,body});const b=$('#noteBtn');b.textContent=`단서 수첩 (${notes.length})`}
+let toastT=0;function toast(t,s){const el=$('#toast');el.querySelector('h3').textContent=t;el.querySelector('p').textContent=s||'';el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('on'),3000)}
+const OVS=['#panel','#spell','#journal'];
+function openOv(id){OVS.forEach(o=>$(o).hidden=o!==id);paused=true;for(const k in keys)keys[k]=false;$('#prompt').hidden=true;near=null}
+function closeOv(){stopListen();OVS.forEach(o=>$(o).hidden=true);if(started&&!ended)paused=false}
+document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',closeOv));
+OVS.forEach(o=>$(o).addEventListener('pointerdown',e=>{if(e.target===$(o))closeOv()}));
+function showText(who,title,body){$('#panelBody').innerHTML=`<span class="eyebrow">${esc(who)}</span><h2>${esc(title)}</h2><p class="say">${esc(body)}</p>`;openOv('#panel')}
+function showJournal(){$('#jlist').innerHTML=notes.length?notes.map(n=>`<li><b>${esc(n.title)}</b><span>${esc(n.body)}</span></li>`).join(''):'<li><span>아직 적힌 단서가 없다. 입구 홀의 통지서부터 읽어 보자.</span></li>';openOv('#journal')}
+$('#noteBtn').addEventListener('click',()=>{if(started)showJournal()});
+$('#helpBtn').addEventListener('click',()=>{if(started)showText('조작법','이렇게 움직여요','PC: WASD 또는 방향키로 이동, Shift 달리기, Space 점프, E로 살펴보기, J로 단서 수첩.\n마우스를 끌면 시점이 돌고, 휠로 확대·축소해요.\n\n모바일: 화면 왼쪽 아래를 끌어 이동하고, 나머지 화면을 끌어 시점을 돌려요.\n\n문 앞에서 "주문 외치기"를 누르고 마이크에 대고 크게 말하세요. 마이크를 쓸 수 없으면 입력해도 돼요.')});
+
+/* ---------- 주문 ---------- */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const norm=s=>String(s).replace(/[\s.,!?~…'"·\-]/g,'');
+const FAILS=['아무 일도 일어나지 않았다…','문이 꿈쩍도 하지 않는다.','어디선가 낮게 킥킥대는 소리가 들린다.','촛불이 한 번 흔들렸을 뿐이다.'];
+let cur=null,rec=null,listening=false,stream=null,actx=null,meterRAF=0,peak=0,meterOK=false;
+const LOUD=.35;
+function setGauge(v){$('#gfill').style.width=Math.round(Math.min(1,v)*100)+'%'}
+function openSpell(cfg){
+  cur=cfg;$('#spellWho').textContent=cfg.who;$('#spellTitle').textContent=cfg.title;$('#spellText').textContent=cfg.text;
+  $('#heard').textContent='';$('#spellMsg').textContent='';$('#typeIn').value='';$('#gauge').hidden=!cfg.volume;setGauge(0);
+  $('#typeIn').placeholder=cfg.volume?'입력할 땐 느낌표(!)를 세 개 이상 붙이면 크게 외친 거예요':'마이크가 안 되면 여기에 주문을 입력';
+  openOv('#spell');
+}
+function micUI(on){listening=on;const b=$('#micBtn');b.classList.toggle('on',on);b.querySelector('span').textContent=on?'듣는 중… (누르면 멈춤)':'주문 외치기'}
+async function startMeter(){
+  meterOK=false;peak=0;
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:true});actx=new(window.AudioContext||window.webkitAudioContext)();
+    const an=actx.createAnalyser();an.fftSize=1024;actx.createMediaStreamSource(stream).connect(an);const buf=new Float32Array(an.fftSize);meterOK=true;
+    const tick=()=>{an.getFloatTimeDomainData(buf);let m=0;for(let i=0;i<buf.length;i++){const v=Math.abs(buf[i]);if(v>m)m=v}peak=Math.max(peak,m);setGauge(peak/LOUD);meterRAF=requestAnimationFrame(tick)};tick();
+  }catch(e){meterOK=false}
+}
+function stopMeter(){cancelAnimationFrame(meterRAF);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;if(actx){actx.close().catch(()=>{});actx=null}}
+function stopListen(){if(rec&&listening){try{rec.abort()}catch(e){}}micUI(false);stopMeter()}
+$('#micBtn').addEventListener('click',()=>{
+  if(listening){stopListen();return}
+  if(!SR){$('#spellMsg').textContent='이 브라우저는 음성 인식을 지원하지 않아요. 아래에 주문을 입력해 주세요. (크롬이나 엣지 권장)';return}
+  rec=new SR();rec.lang='ko-KR';rec.interimResults=true;rec.maxAlternatives=3;
+  rec.onresult=e=>{const r=e.results[e.results.length-1];$('#heard').textContent='들린 말: «'+r[0].transcript+'»';if(r.isFinal){const alts=Array.from({length:r.length},(_,i)=>r[i].transcript);setTimeout(()=>{stopListen();judge(alts,true)},120)}};
+  rec.onerror=e=>{if(['not-allowed','service-not-allowed','audio-capture'].includes(e.error))$('#spellMsg').textContent='여기서는 마이크를 쓸 수 없어요. 아래에 주문을 입력해 주세요.';else if(e.error==='no-speech')$('#spellMsg').textContent='아무 소리도 들리지 않았다. 다시 외쳐 보자.';else if(e.error!=='aborted')$('#spellMsg').textContent='주문이 허공에 흩어졌다. 다시 시도해 보자.';micUI(false);stopMeter()};
+  rec.onend=()=>{micUI(false);stopMeter()};
+  try{rec.start();micUI(true);$('#spellMsg').textContent='';if(cur&&cur.volume)startMeter()}catch(e){$('#spellMsg').textContent='음성 인식을 시작하지 못했어요. 아래에 입력해 주세요.'}
+});
+$('#typeIn').addEventListener('input',e=>{if(cur&&cur.volume)setGauge((e.target.value.match(/!/g)||[]).length/3)});
+$('#typeForm').addEventListener('submit',e=>{e.preventDefault();const v=$('#typeIn').value.trim();if(!v)return;$('#heard').textContent='말한 주문: «'+v+'»';judge([v],false,v)});
+function judge(alts,voice,raw){
+  if(!cur)return;casts++;if(voice)voiceCasts++;
+  const okk=alts.some(a=>cur.test(norm(a)));
+  if(!okk){$('#spellMsg').textContent=cur.fail||FAILS[Math.random()*FAILS.length|0];return}
+  if(cur.volume){const loud=voice?(meterOK?peak/LOUD:1):((raw||'').match(/!/g)||[]).length/3;setGauge(loud);if(loud<1){$('#spellMsg').textContent='문이 콧방귀를 뀐다. "목소리가 작구나. 더 크게!"';return}}
+  const done=cur.onSuccess;cur=null;$('#spellMsg').textContent='주문이 통했다!';setTimeout(()=>{closeOv();done()},650);
+}
+
+/* ---------- 문 열기 ---------- */
+function openDoor(i){
+  const D=DOORS[i];if(D.open)return;D.open=true;opened++;$('#timeChip').textContent='밤 '+TIMES[Math.min(opened,5)];
+  const R=ROOMS[i+1];if(R){if(i===0)R.lit=Math.max(R.lit,.3);else{R.lit=1;R.flames.forEach(f=>f.visible=true)}}ROOMS[i].lit=Math.max(ROOMS[i].lit,1);ROOMS[i].flames.forEach(f=>f.visible=true);
+  toast('문이 열렸다','시계 바늘이 조금 더 자정에 가까워졌다');
+}
+const DOORSPELL=[
+ {who:'입구 홀 · 첫 번째 문',title:'돌문에 새겨진 글',text:'"이 학교의 문은 손이 아닌 말로 열린다. 옛날이야기 속 동굴 문을 열던 세 글자를 외쳐라."',test:n=>/열려/.test(n)},
+ {who:'말하는 액자 복도 · 두 번째 문',title:'은빛 글씨',text:'"세 액자가 지켜 온 말을 걸린 순서대로 이어 외치면 빛이 돌아오리라."',test:n=>/달빛/.test(n)&&/밝혀/.test(n)},
+ {who:'물약 교실 · 세 번째 문',title:'그을린 글씨',text:'"솥이 끓어 넘칠 때 피어오르는 말이 이 문을 연다."',test:n=>/책/.test(n)&&/깨어나|께어나|깨워/.test(n)},
+ {who:'거울의 서고 · 네 번째 문',title:'거울처럼 반짝이는 글씨',text:'"거울의 서고를 나서려는 자는 거울 속 뒤집힌 말을 바로 세워 외쳐라."',test:n=>/계단/.test(n)&&/하늘/.test(n)&&/이어|이여/.test(n)}
+];
+function doorAct(i){
+  if(i<4){const c=DOORSPELL[i];openSpell(Object.assign({},c,{onSuccess:()=>openDoor(i)}));return}
+  if(finalStage===0)openSpell({who:'시계탑 꼭대기 · 입학식장 문',title:'거대한 흑단 문',text:'문은 아무 말 없이 서 있다. 명판에 적힌 대로 해 보자.',volume:true,test:n=>/올빼미/.test(n),onSuccess:()=>{finalStage=1;DOORS[4].shake=1.2;
+      setTimeout(()=>showText('입학식장 문','문이 대답했다','"목청은 합격이다. 하지만 지각생에게는 열어 줄 수 없다.\n너는 이 학교에서 가장 오래된 주문을 잊었구나."\n\n문틀 오른쪽 아래, 무언가 아주 작게 새겨져 있는 것 같다.'),900);
+      note('final1','입학식장 문의 대답','학교 이름을 외쳤지만 열리지 않았다. "가장 오래된 주문을 잊었다"고 한다. 문틀 오른쪽 아래를 살펴보자.')}});
+  else openSpell({who:'시계탑 꼭대기 · 입학식장 문',title:'거대한 흑단 문',text:'문이 너를 내려다보고 있다. 가장 오래된 주문을 말해 보자.',test:n=>/죄송|미안/.test(n)&&/열어|부탁/.test(n),fail:'문이 한숨을 쉰다. "그것도 아니다."',onSuccess:finale});
+}
+
+/* ---------- 엔딩 ---------- */
+function finale(){
+  ended=true;paused=true;$('#prompt').hidden=true;openDoorFinal();
+  let n=0;const fl=$('#flash');const ring=()=>{n++;fl.style.transition='none';fl.style.opacity=.35;requestAnimationFrame(()=>{fl.style.transition='opacity .45s';fl.style.opacity=0});$('#timeChip').textContent='자정 · 종 '+n+'번';if(n<12)setTimeout(ring,330);else setTimeout(showEnd,900)};
+  clockTo(12,0);bellSwing=1;setTimeout(ring,500);
+}
+function openDoorFinal(){const D=DOORS[4];D.open=true;ROOMS[4].lit=1.6}
+function showEnd(){
+  const s=Math.round((performance.now()-t0)/1000);$('#stTime').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');$('#stCast').textContent=casts;$('#stVoice').textContent=voiceCasts;
+  $('#endText').textContent=`문이 열리자 수백 개의 촛불이 한꺼번에 켜졌다. 자리에 앉아 있던 선배들이 일제히 고개를 돌렸고, 맨 앞의 교장이 웃으며 말했다.\n\n"${me.nick||'신입생'} 학생, 늦었지만 정확히 자정이군요. 우리 학교에서 가장 오래된 마법은 화려한 주문이 아니랍니다. 늦었을 때 사과하고, 닫힌 문 앞에서 부탁하는 말이지요."`;
+  $('#ending').hidden=false;
+}
+$('#againBtn').addEventListener('click',()=>location.reload());
+
+/* ---------- 충돌 ---------- */
+function ok(x,z){
+  const r=.42;let inside=false;
+  for(const R of ROOMS)if(x>R.x0+r&&x<R.x1-r&&z>R.z0+r&&z<R.z1-r){inside=true;break}
+  if(!inside)for(const D of DOORS)if(D.open&&D.i<4&&x>-DW/2+r&&x<DW/2-r&&z>D.z-1&&z<D.z+1){inside=true;break}
+  if(!inside)return false;
+  for(const b of blockers)if(Math.hypot(x-b.x,z-b.z)<b.r+.4)return false;
+  return true;
+}
+function tryMove(dx,dz){if(ok(px+dx,pz+dz)){px+=dx;pz+=dz}else if(ok(px+dx,pz))px+=dx;else if(ok(px,pz+dz))pz+=dz}
+const roomAt=(x,z)=>ROOMS.find(R=>x>=R.x0&&x<=R.x1&&z>=R.z0&&z<=R.z1);
+
+/* ---------- 소품과 퍼즐 ---------- */
+let clockH=null,clockM=null,bell=null,bellSwing=0,cauldronLiquid=null,smoke=null,keyBooks=[],floaters=[],plates=[],mirrorTex=null,tinyPlate=null,dust=null;
+function clockTo(h,m){if(!clockH)return;clockH.rotation.z=-((h%12)+m/60)/12*Math.PI*2;clockM.rotation.z=-m/60*Math.PI*2}
+function painting(i){return canvasTex(256,352,(x,w,h)=>{
+  const hues=[['#2a2440','#141022'],['#3a2020','#1a0d10'],['#1f3228','#0d1712']][i];const g=x.createRadialGradient(w/2,h*.4,10,w/2,h*.45,h*.7);g.addColorStop(0,hues[0]);g.addColorStop(1,hues[1]);x.fillStyle=g;x.fillRect(0,0,w,h);
+  x.fillStyle='#0e0b12';x.beginPath();x.ellipse(w/2,h*.95,w*.42,h*.3,0,0,7);x.fill();
+  x.fillStyle='#d8cfc0';x.globalAlpha=.9;x.beginPath();x.ellipse(w/2,h*.45,w*.2,h*.15,0,0,7);x.fill();x.globalAlpha=1;
+  x.strokeStyle='#14101a';x.fillStyle='#14101a';x.lineWidth=4;
+  if(i===0){x.beginPath();x.moveTo(w*.4,h*.43);x.lineTo(w*.46,h*.43);x.moveTo(w*.54,h*.43);x.lineTo(w*.6,h*.43);x.stroke();x.fillStyle='#4a3f6a';x.beginPath();x.moveTo(w*.3,h*.33);x.quadraticCurveTo(w*.5,h*.12,w*.75,h*.2);x.lineTo(w*.7,h*.33);x.fill();x.fillStyle='#e9e1d0';x.beginPath();x.arc(w*.76,h*.2,9,0,7);x.fill()}
+  if(i===1){x.beginPath();x.arc(w*.44,h*.43,5,0,7);x.arc(w*.56,h*.43,5,0,7);x.fill();x.fillStyle='#3a2a24';x.beginPath();x.ellipse(w/2,h*.3,w*.16,h*.06,0,0,7);x.fill();x.fillStyle='#e9e1d0';x.fillRect(w*.47,h*.13,w*.06,h*.12);x.fillStyle='#ffb347';x.beginPath();x.ellipse(w/2,h*.1,6,12,0,0,7);x.fill()}
+  if(i===2){x.beginPath();x.arc(w*.44,h*.43,5,0,7);x.arc(w*.56,h*.43,5,0,7);x.fill();x.beginPath();x.moveTo(w*.38,h*.52);x.quadraticCurveTo(w*.5,h*.5,w*.62,h*.52);x.stroke();x.fillStyle='#e9e1d0';x.fillRect(w*.36,h*.27,w*.28,h*.06);x.beginPath();x.arc(w*.42,h*.24,18,0,7);x.arc(w*.5,h*.2,22,0,7);x.arc(w*.58,h*.24,18,0,7);x.fill()}
+})}
+function plateTex(){return canvasTex(512,128,(x,w,h)=>{x.fillStyle='#2b2417';x.fillRect(0,0,w,h);x.strokeStyle='#8a7444';x.lineWidth=6;x.strokeRect(6,6,w-12,h-12);x.fillStyle='#8a7444';x.textAlign='center';x.textBaseline='middle';x.font='800 44px "Nanum Myeongjo"';x.fillText('· · ·',w/2,h/2)})}
+function setPlate(t,word){const {x,c}=t.userData;x.fillStyle='#2b2417';x.fillRect(0,0,c.width,c.height);x.strokeStyle='#e0c27a';x.lineWidth=6;x.strokeRect(6,6,c.width-12,c.height-12);x.fillStyle='#f3dfa6';x.textAlign='center';x.textBaseline='middle';x.font='800 60px "Nanum Myeongjo"';x.fillText(word,c.width/2,c.height/2+4);t.needsUpdate=true}
+const MIRROR=['라져어이','로늘하','아단계'];
+function drawMirror(){const {x,c}=mirrorTex.userData,w=c.width,h=c.height;const g=x.createLinearGradient(0,0,w,h);g.addColorStop(0,'#5d6672');g.addColorStop(.5,'#9aa6b4');g.addColorStop(1,'#4b535e');x.fillStyle=g;x.fillRect(0,0,w,h);x.strokeStyle='#2a2318';x.lineWidth=24;x.strokeRect(0,0,w,h);
+  x.fillStyle='#14101a';x.textAlign='center';x.textBaseline='middle';x.font='800 34px "Nanum Myeongjo"';x.fillText('거울 속 글자는 모두 뒤집혀 있다',w/2,70);
+  x.font='800 92px "Nanum Myeongjo"';const txt=MIRROR.map((m,i)=>books[i]?m:'▒▒▒').join('  ');fit(x,txt,w-90,92,MJ);x.fillText(txt,w/2,h*.58);mirrorTex.needsUpdate=true}
+const RIDDLES=[
+ {who:'첫 번째 액자 · 잠꾸러기 백작',title:'"흠냐… 누가 날 깨웠지?"',text:'"수수께끼를 맞히면 비켜 주마.\n나는 밤마다 얼굴이 조금씩 바뀌지만, 한 달이 지나면 늘 원래 얼굴로 돌아온다. 나는 누구일까?"',test:n=>/달/.test(n),word:'달빛아'},
+ {who:'두 번째 액자 · 촛불 부인',title:'"어머, 늦은 손님이네."',text:'"불을 켜면 달아나고, 불을 끄면 어디선가 돌아오지. 아무리 잡으려 해도 손에 잡히지 않는 나는 무엇일까?"',test:n=>/어둠|어두움|그림자/.test(n),word:'어둠을'},
+ {who:'세 번째 액자 · 요리사 마르코',title:'"배고프면 대답을 못 하지!"',text:'"내 요리에 꼭 들어가는 재료다. 깨뜨려야만 쓸 수 있는 것은?"',test:n=>/달걀|계란|알/.test(n),word:'밝혀라'}
+];
+const BOTTLES=[{n:'붉은 병',c:'#c0303f'},{n:'금빛 병',c:'#e0b24a'},{n:'파란 병',c:'#3d6fd6'},{n:'초록 병',c:'#3fa35a'}];
+const RIGHT=['파란 병','초록 병','붉은 병','금빛 병'];
+function pourBottle(b){
+  if(potionDone){showText('물약 교실','솥','물약은 이미 완성되었다. 연기 속 글자가 아직 떠 있다.');return}
+  pour.push(b.n);cauldronLiquid.material.color.lerp(new T.Color(b.c),.6);toast(b.n+'을 부었다',`솥에 부은 순서: ${pour.join(' → ')}`);
+  if(pour.length<4)return;
+  if(pour.every((p,i)=>p===RIGHT[i])){potionDone=true;cauldronLiquid.material.color.set('#9fe0ff');smoke.visible=true;
+    setTimeout(()=>showText('물약 교실','솥이 끓어 넘친다!','하얀 연기가 피어오르며 글자를 만든다.\n\n"잠든 책들아, 깨어나라"'),500);
+    note('potion','솥에서 피어오른 말','"잠든 책들아, 깨어나라" — 물약 교실 문을 여는 주문 같다.')}
+  else{pour=[];cauldronLiquid.material.color.set('#111');setTimeout(()=>{cauldronLiquid.material.color.set('#3a5a3a');toast('펑!','검은 연기가 솟았다. 순서가 틀린 것 같다. 솥이 다시 비워졌다.')},400)}
+}
+function buildProps(){
+  /* A 입구 홀 */
+  win(-7.68,4,Math.PI/2);win(-7.68,10,Math.PI/2);win(7.68,4,-Math.PI/2);win(7.68,10,-Math.PI/2);
+  owl(-4.5,2);owl(4.5,2);candelabra(-6.5,12.5,ROOMS[0]);candelabra(6.5,12.5,ROOMS[0]);
+  const lec=box(.9,1.1,.6,phong('#2f2419'));lec.position.set(0,.55,6);scene.add(lec);const top=box(1,.08,.7,phong('#2f2419'));top.position.set(0,1.15,6);top.rotation.x=-.35;scene.add(top);
+  const letter=new T.Mesh(new T.PlaneGeometry(.6,.45),basic('#e9dcc0'));letter.position.set(0,1.21,6.02);letter.rotation.x=-Math.PI/2+.35;scene.add(letter);
+  blockers.push({x:0,z:6,r:.6});
+  inter.push({x:0,z:6,r:2.2,label:'입학 통지서 읽기',act:()=>{showText('입학 통지서','올빼미 시계탑 마법학교',`신입생 ${me.nick||'신입생'} 님, 입학을 축하합니다.\n입학식은 오늘 밤 자정, 시계탑 꼭대기에서 열립니다.\n\n※ 이 학교의 문은 손으로 열리지 않습니다. 문 앞에서 알맞은 주문을 소리 내어 말하십시오.\n※ 늦지 마십시오. 자정이 지나면 입학식장의 문은 닫힙니다.\n\n— 교장 드림`);note('letter','입학 통지서','입학식은 오늘 밤 자정, 시계탑 꼭대기. 학교 이름은 "올빼미 시계탑". 문은 소리 내어 말한 주문으로만 열린다.')}});
+  /* B 액자 복도 */
+  const carpet=new T.Mesh(new T.PlaneGeometry(2.4,22),phong('#4a1820'));carpet.rotation.x=-Math.PI/2;carpet.position.set(0,.02,-11);scene.add(carpet);
+  [[-3.68,-5,Math.PI/2],[3.68,-11,-Math.PI/2],[-3.68,-17,Math.PI/2]].forEach(([x,z,ry],i)=>{
+    const g=new T.Group();g.position.set(x,0,z);g.rotation.y=ry;
+    const fr=box(1.8,2.3,.12,phong('#6b5326'));fr.position.set(0,3.2,0);const pt=new T.Mesh(new T.PlaneGeometry(1.5,2),basic('#fff',{map:painting(i)}));pt.position.set(0,3.2,.07);
+    const pl=plateTex();const pm=new T.Mesh(new T.PlaneGeometry(1.5,.38),basic('#fff',{map:pl}));pm.position.set(0,1.75,.04);g.add(fr,pt,pm);scene.add(g);plates.push(pl);
+    const ix=x+(x<0?1.4:-1.4);const R=RIDDLES[i];
+    inter.push({x:ix,z,r:1.9,label:riddles[i]?'액자':R.who.split(' · ')[1]+'에게 말 걸기',act:()=>{if(riddles[i]){showText(R.who,'액자 아래 명판',`명판에 "${R.word}"라고 빛나고 있다.`);return}
+      openSpell({who:R.who,title:R.title,text:R.text,fail:'액자 속 인물이 고개를 젓는다. "틀렸어."',test:R.test,onSuccess:()=>{riddles[i]=true;setPlate(pl,R.word);ROOMS[1].flames.forEach((f,k)=>{if(k<(i+1)*2)f.visible=true});ROOMS[1].lit=.35*(riddles.filter(Boolean).length);
+        toast('정답!',`액자 아래 명판에 "${R.word}"가 떠올랐다`);note('riddle'+i,R.who,`정답을 맞히자 명판에 "${R.word}"가 나타났다. (${i+1}번째 액자)`)}})}});
+  });
+  candelabra(-2.9,-2,ROOMS[1]);candelabra(2.9,-8,ROOMS[1]);candelabra(2.9,-20,ROOMS[1]);
+  /* C 물약 교실 */
+  win(-9.68,-25,Math.PI/2);win(-9.68,-35,Math.PI/2);
+  const cg=new T.Group();cg.position.set(0,0,-30.5);
+  const pot=new T.Mesh(new T.SphereGeometry(.95,24,16,0,Math.PI*2,Math.PI/2,Math.PI/2),phong('#18151b',{side:T.DoubleSide}));pot.position.y=1;
+  const rim=new T.Mesh(new T.TorusGeometry(.95,.08,8,28),phong('#25212a'));rim.rotation.x=Math.PI/2;rim.position.y=1;
+  cauldronLiquid=new T.Mesh(new T.CircleGeometry(.88,28),basic('#3a5a3a'));cauldronLiquid.rotation.x=-Math.PI/2;cauldronLiquid.position.y=.92;
+  [0,1,2].forEach(k=>{const f=new T.Mesh(new T.ConeGeometry(.16,.5,8),basic(k%2?'#ff8c3a':'#ffb347'));f.position.set(Math.cos(k*2.1)*.3,.22,Math.sin(k*2.1)*.3);cg.add(f)});
+  cg.add(pot,rim,cauldronLiquid);scene.add(cg);blockers.push({x:0,z:-30.5,r:1.15});
+  smoke=tag('잠든 책들아, 깨어나라',null);smoke.position.set(0,3.2,-30.5);smoke.scale.multiplyScalar(1.3);smoke.visible=false;scene.add(smoke);
+  inter.push({x:0,z:-30.5,r:2.3,label:'솥 들여다보기',act:()=>showText('물약 교실','커다란 솥',potionDone?'물약이 완성되었다. 연기 속 글자: "잠든 책들아, 깨어나라"':`솥 바닥에 글씨가 새겨져 있다. "네 개의 병을 알맞은 순서로 부어라. 순서는 칠판이 알고 있다."\n\n지금까지 부은 순서: ${pour.length?pour.join(' → '):'없음'}`)});
+  const shelf=box(.6,.1,9,phong('#2f2419'));shelf.position.set(9.3,1.2,-30.5);scene.add(shelf);const sh2=box(.6,1.2,9,phong('#221a12'));sh2.position.set(9.4,.6,-30.5);scene.add(sh2);
+  BOTTLES.forEach((b,k)=>{const z=-27.5-k*2;const g=new T.Group();g.position.set(9.3,1.25,z);const body=new T.Mesh(new T.CylinderGeometry(.18,.2,.42,14),phong(b.c,{emissive:new T.Color(b.c).multiplyScalar(.35),transparent:true,opacity:.92}));body.position.y=.21;const neck=new T.Mesh(new T.CylinderGeometry(.06,.08,.2,10),phong(b.c));neck.position.y=.52;const cork=new T.Mesh(new T.CylinderGeometry(.07,.07,.08,8),phong('#8a6a3a'));cork.position.y=.66;g.add(body,neck,cork);scene.add(g);
+    inter.push({x:8,z,r:1.05,label:b.n+' 솥에 붓기',act:()=>pourBottle(b)})});
+  for(let z=-34.5;z<=-26.5;z+=.8)blockers.push({x:9.6,z,r:.45});
+  const chalk=new T.Mesh(new T.PlaneGeometry(5.4,2.8),basic('#fff',{map:canvasTex(1024,532,(x,w,h)=>{x.fillStyle='#1f2a24';x.fillRect(0,0,w,h);x.strokeStyle='#4a3a24';x.lineWidth=26;x.strokeRect(0,0,w,h);x.fillStyle='#e6e2d6';x.textAlign='center';x.font='800 40px "Nanum Myeongjo"';
+    ['밤하늘이 먼저 솥에 내려앉고','그 아래 독초가 자라나면','붉은 피 한 방울을 떨어뜨린 뒤','마지막에 별을 띄워라'].forEach((l,i)=>x.fillText(l,w/2,120+i*92))})}));
+  chalk.position.set(-9.68,2.8,-30.5);chalk.rotation.y=Math.PI/2;scene.add(chalk);
+  inter.push({x:-8.3,z:-30.5,r:2.3,label:'칠판 읽기',act:()=>{showText('물약 교실','칠판에 남은 분필 글씨','밤하늘이 먼저 솥에 내려앉고\n그 아래 독초가 자라나면\n붉은 피 한 방울을 떨어뜨린 뒤\n마지막에 별을 띄워라');note('chalk','물약 교실 칠판','밤하늘이 먼저 → 독초 → 붉은 피 한 방울 → 마지막에 별. 선반에는 붉은 병, 금빛 병, 파란 병, 초록 병이 있다.')}});
+  candelabra(-7,-24,ROOMS[2]);candelabra(-7,-37,ROOMS[2]);
+  /* D 거울의 서고 */
+  const spines=canvasTex(256,256,x=>{x.fillStyle='#120e0a';x.fillRect(0,0,256,256);const cs=['#5a1f24','#22344d','#2f4a2a','#5a4520','#3d2a4d','#6b5a44'];for(let r=0;r<4;r++){let c=0;while(c<256){const w=8+Math.random()*14|0;x.fillStyle=cs[Math.random()*cs.length|0];x.fillRect(c,r*64+8,w-2,52+Math.random()*4);c+=w}}});
+  const shelfAt=(x,z0,z1)=>{const len=z1-z0;const s=new T.Mesh(new T.BoxGeometry(.9,5,len),phong('#a8a0a0',{map:rep(spines,len/3,2)}));s.position.set(x,2.5,(z0+z1)/2);scene.add(s);walls.push(s)};
+  shelfAt(10.5,-57,-39);shelfAt(-10.5,-44,-39);shelfAt(-10.5,-57,-52);[[10.5,-57,-39],[-10.5,-44,-39],[-10.5,-57,-52]].forEach(([x,a,b])=>{for(let z=a+.4;z<=b-.4;z+=.8)blockers.push({x,z,r:.5})});
+  mirrorTex=canvasTex(1024,512,()=>{});drawMirror();
+  const mir=new T.Mesh(new T.PlaneGeometry(7,3.5),basic('#fff',{map:mirrorTex}));mir.position.set(-10.66,3,-48);mir.rotation.y=Math.PI/2;scene.add(mir);
+  inter.push({x:-9,z:-48,r:2.5,label:'거울 들여다보기',act:()=>showText('거울의 서고','커다란 거울',books.every(Boolean)?`거울에 뒤집힌 글자가 모두 나타났다.\n\n"${MIRROR.join(' ')}"\n\n거꾸로 읽으면…?`:'거울 속에 뒤집힌 글자가 일부만 보인다. 서고 어딘가에서 빛나는 책을 찾아 만져 보자.\n\n지금 보이는 글자: '+MIRROR.map((m,i)=>books[i]?m:'▒▒▒').join(' '))});
+  for(let k=0;k<18;k++){const b=box(.4+Math.random()*.3,.08,.55,phong(['#5a1f24','#22344d','#2f4a2a','#5a4520'][k%4]));b.position.set(-8+Math.random()*16,2.2+Math.random()*3,-55+Math.random()*15);b.rotation.y=Math.random()*3;b.userData.o=Math.random()*6;scene.add(b);floaters.push(b)}
+  const glowT=canvasTex(128,128,(x,w,h)=>{const g=x.createRadialGradient(64,64,4,64,64,64);g.addColorStop(0,'rgba(190,215,255,.9)');g.addColorStop(1,'rgba(190,215,255,0)');x.fillStyle=g;x.fillRect(0,0,w,h)});
+  [[-5.5,-43.5],[7,-49],[-3.5,-54.5]].forEach(([x,z],k)=>{const g=new T.Group();g.position.set(x,1.5,z);const bk=box(.55,.14,.75,basic('#cfe2ff'));const halo=new T.Sprite(new T.SpriteMaterial({map:glowT,transparent:true,depthWrite:false,blending:T.AdditiveBlending}));halo.scale.set(2,2,1);g.add(bk,halo);scene.add(g);keyBooks.push({g,x,z,k})});
+  candelabra(7.5,-40,ROOMS[3]);candelabra(-7.5,-56,ROOMS[3]);
+  /* E 시계탑 */
+  win(-7.68,-66,Math.PI/2);win(7.68,-66,-Math.PI/2);
+  const face=new T.Mesh(new T.CircleGeometry(1,40),basic('#fff',{map:canvasTex(512,512,(x,w,h)=>{x.fillStyle='#e6dcc6';x.beginPath();x.arc(256,256,256,0,7);x.fill();x.strokeStyle='#1a1510';x.lineWidth=18;x.beginPath();x.arc(256,256,240,0,7);x.stroke();x.fillStyle='#1a1510';x.textAlign='center';x.textBaseline='middle';x.font='800 52px "Nanum Myeongjo"';['XII','I','II','III','IV','V','VI','VII','VIII','IX','X','XI'].forEach((n,i)=>{const a=i/12*Math.PI*2-Math.PI/2;x.fillText(n,256+Math.cos(a)*180,256+Math.sin(a)*180)})})}));
+  face.position.set(0,5.95,-73.3);scene.add(face);
+  const hm=basic('#1a1510');clockH=new T.Group();clockH.position.set(0,5.95,-73.26);const hh=box(.07,.6,.02,hm);hh.position.y=.28;clockH.add(hh);clockM=new T.Group();clockM.position.set(0,5.95,-73.24);const mm=box(.045,.9,.02,hm);mm.position.y=.42;clockM.add(mm);scene.add(clockH,clockM);clockTo(11,40);
+  bell=new T.Group();bell.position.set(0,6.8,-66);const bm=new T.Mesh(new T.CylinderGeometry(.45,1.05,1.4,24,1,true),phong('#7a6230',{side:T.DoubleSide,shininess:40}));bm.position.y=-1;const rope=box(.06,1,.06,phong('#4a3a24'));rope.position.y=-.1;bell.add(bm,rope);scene.add(bell);
+  const pl=box(.9,1.1,.5,phong('#3b3542'));pl.position.set(-4.5,.55,-63);scene.add(pl);blockers.push({x:-4.5,z:-63,r:.6});
+  inter.push({x:-4.5,z:-63,r:2.2,label:'명판 읽기',act:()=>{showText('시계탑 꼭대기','청동 명판','"입학식장의 문은 자정 전에 이 학교의 이름을 가장 큰 목소리로 외치는 자에게 열린다."');note('plaque','시계탑 명판','입학식장 문: 학교 이름을 가장 큰 목소리로 외쳐야 한다.')}});
+  tinyPlate=new T.Mesh(new T.PlaneGeometry(.5,.18),basic('#6f8fc4',{transparent:true,opacity:.0}));tinyPlate.position.set(1.95,.6,-73.55);scene.add(tinyPlate);
+  inter.push({x:1.9,z:-72.6,r:1.25,label:'아주 작은 글씨 읽기',when:()=>finalStage>=1,act:()=>{showText('입학식장 문틀','아주 작은 글씨','몸을 낮춰 겨우 읽었다.\n\n"늦게 온 자는 먼저 사과하고, 닫힌 문 앞에서는 정중히 부탁하라. — 초대 교장"');note('tiny','문틀의 작은 글씨','늦게 온 자는 먼저 사과하고, 닫힌 문 앞에서는 정중히 부탁하라.')}});
+  candelabra(-6.5,-60,ROOMS[4]);candelabra(6.5,-60,ROOMS[4]);
+  /* 문 상호작용 */
+  DOORS.forEach(D=>inter.push({x:0,z:D.z+1.6,r:2.3,label:'주문 외치기',when:()=>!D.open,act:()=>doorAct(D.i)}));
+  /* 먼지 */
+  const pts=new Float32Array(900);for(let i=0;i<300;i++){pts[i*3]=-11+Math.random()*22;pts[i*3+1]=Math.random()*7;pts[i*3+2]=-74+Math.random()*88}
+  const dg=new T.BufferGeometry();dg.setAttribute('position',new T.BufferAttribute(pts,3));dust=new T.Points(dg,new T.PointsMaterial({color:'#c9c3b5',size:.05,transparent:true,opacity:.55}));scene.add(dust);
+}
+
+/* ---------- 조작 ---------- */
+const typing=()=>{const a=document.activeElement;return a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA')};
+addEventListener('keydown',e=>{
+  if(e.code==='Escape'){if(started&&!ended)closeOv();return}
+  if(typing()||!started||ended)return;
+  if(e.code==='KeyJ'){if(paused&&!$('#journal').hidden)closeOv();else if(!paused)showJournal();return}
+  if(paused)return;
+  keys[e.code]=true;
+  if(e.code==='Space'){wantJump=true;e.preventDefault()}
+  if(e.code==='KeyE'||e.code==='Enter'){interact();e.preventDefault()}
+  if(e.code.startsWith('Arrow'))e.preventDefault();
+});
+addEventListener('keyup',e=>{keys[e.code]=false});
+addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
+function interact(){if(near&&!paused)near.act()}
+$('#prompt').addEventListener('click',interact);
+$('#jumpBtn').addEventListener('pointerdown',e=>{e.preventDefault();wantJump=true});
+const cv=renderer.domElement;let drag=null;
+cv.addEventListener('pointerdown',e=>{drag={id:e.pointerId,x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing'});
+cv.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;camYaw-=(e.clientX-drag.x)*.006;camPitch=Math.min(1.1,Math.max(.08,camPitch+(e.clientY-drag.y)*.004));drag.x=e.clientX;drag.y=e.clientY});
+const endDrag=e=>{if(drag&&e.pointerId===drag.id){drag=null;cv.style.cursor='grab'}};
+cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
+cv.addEventListener('wheel',e=>{e.preventDefault();camDist=Math.min(11,Math.max(3.5,camDist+e.deltaY*.01))},{passive:false});
+const jz=$('#joyzone'),jb=$('#joybase'),knob=$('#knob');let jid=null,jo={x:0,y:0};
+jz.addEventListener('pointerdown',e=>{jid=e.pointerId;jz.setPointerCapture(jid);jo={x:e.clientX,y:e.clientY};jb.style.left=jo.x+'px';jb.style.top=jo.y+'px';jb.hidden=false});
+jz.addEventListener('pointermove',e=>{if(e.pointerId!==jid)return;let dx=e.clientX-jo.x,dy=e.clientY-jo.y;const l=Math.hypot(dx,dy);if(l>50){dx*=50/l;dy*=50/l}knob.style.transform=`translate(${dx}px,${dy}px)`;joy.x=dx/50;joy.y=-dy/50});
+const endJoy=e=>{if(e.pointerId!==jid)return;jid=null;joy.x=joy.y=0;knob.style.transform='';jb.hidden=true};
+jz.addEventListener('pointerup',endJoy);jz.addEventListener('pointercancel',endJoy);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+
+/* ---------- 프레임 ---------- */
+const ray=new T.Raycaster(),tgt=new T.Vector3(),dir=new T.Vector3();
+function step(dt){
+  let f=0,s=0;
+  if(keys.KeyW||keys.ArrowUp)f+=1;if(keys.KeyS||keys.ArrowDown)f-=1;if(keys.KeyD||keys.ArrowRight)s+=1;if(keys.KeyA||keys.ArrowLeft)s-=1;
+  f+=joy.y;s+=joy.x;let len=Math.hypot(f,s);if(len>1){f/=len;s/=len;len=1}
+  const run=(keys.ShiftLeft||keys.ShiftRight)?1.6:1,sp=5*run,sy=Math.sin(camYaw),cy=Math.cos(camYaw);
+  const mx=(-sy*f+cy*s)*sp*dt,mz=(-cy*f-sy*s)*sp*dt,ud=player.userData;
+  if(len>.08){tryMove(mx,mz);const tr=Math.atan2(mx,mz);const d=((tr-rot+Math.PI*3)%(Math.PI*2))-Math.PI;rot+=d*Math.min(1,dt*12);phase+=dt*8.5*run*len}
+  if(wantJump&&ground){vy=7.5;ground=false}wantJump=false;vy-=22*dt;py+=vy*dt;if(py<=0){py=0;vy=0;ground=true}
+  const sw=len>.08?Math.sin(phase)*.6*len:0,k=Math.min(1,dt*14);
+  ud.legL.rotation.x+=(sw-ud.legL.rotation.x)*k;ud.legR.rotation.x+=(-sw-ud.legR.rotation.x)*k;
+  ud.armL.rotation.x+=((ground?-sw*.8:-2.4)-ud.armL.rotation.x)*k;ud.armR.rotation.x+=((ground?sw*.8:-2.4)-ud.armR.rotation.x)*k;
+  player.position.set(px,py+(len>.08&&ground?Math.abs(Math.sin(phase))*.04:0),pz);player.rotation.y=rot;shadow.position.set(px,.02,pz);
+  const R=roomAt(px,pz);if(R&&R.id!==curRoom){curRoom=R.id;$('#roomChip').textContent=R.name;toast(R.name,R.sub)}
+  keyBooks.forEach(b=>{if(!books[b.k]&&Math.hypot(px-b.x,pz-b.z)<1.5){books[b.k]=true;b.g.visible=false;drawMirror();const n=books.filter(Boolean).length;toast('빛나는 책을 만졌다',`거울에 글자가 하나 더 떠올랐다 (${n}/3)`);ROOMS[3].lit=Math.max(ROOMS[3].lit,.3*n);
+    if(n===3)note('mirror','거울의 서고','거울에 뒤집힌 글자가 모두 나타났다: "'+MIRROR.join(' ')+'" — 바로 세워 읽으면 문을 여는 주문.')}});
+  let best=null,bd=1e9;for(const it of inter){if(it.when&&!it.when())continue;const d=Math.hypot(px-it.x,pz-it.z);if(d<it.r&&d<bd){bd=d;best=it}}
+  if(best!==near){near=best;const p=$('#prompt');if(near){p.querySelector('span').textContent=near.label;p.hidden=false}else p.hidden=true}
+}
+function animate(dt,t){
+  ROOMS.forEach(R=>{R.light.intensity+=(R.lit*1.1-R.light.intensity)*Math.min(1,dt*2);R.flames.forEach((f,i)=>{if(f.visible)f.scale.set(1,1.7+Math.sin(t*12+i*1.7)*.25,1)})});
+  DOORS.forEach(D=>{if(D.open&&D.prog<1){D.prog=Math.min(1,D.prog+dt*.8);D.piv.rotation.y=1.75*(1-Math.pow(1-D.prog,3));D.rune.material.opacity=.55*(1-D.prog)}
+    if(D.shake>0){D.shake-=dt;D.piv.position.x=-DW/2+Math.sin(t*60)*.04*D.shake}
+    if(!D.open&&started){const d=Math.hypot(px,pz-D.z);D.rune.material.opacity=.35+(d<5?.4+Math.sin(t*4)*.15:0)}});
+  floaters.forEach(b=>{b.position.y+=Math.sin(t*1.2+b.userData.o)*.003;b.rotation.y+=dt*.15});
+  keyBooks.forEach(b=>{b.g.position.y=1.5+Math.sin(t*2+b.k)*.18;b.g.rotation.y+=dt*.8});
+  if(smoke&&smoke.visible)smoke.position.y=3.2+Math.sin(t*1.5)*.12;
+  if(tinyPlate)tinyPlate.material.opacity=finalStage>=1&&!ended?.5+Math.sin(t*4)*.3:0;
+  if(bell){if(bellSwing>0){bell.rotation.z=Math.sin(t*5)*.35*Math.min(1,bellSwing)}}
+  if(dust)dust.rotation.y+=dt*.004;
+  if(clockM&&started&&!ended){const m=[40,45,50,54,58,60][Math.min(opened,5)];const sec=(t%60)/60;clockTo(11,Math.min(59.9,m+sec*.9))}
+}
+function updateCam(dt){
+  tgt.set(px,py+1.7,pz);dir.set(Math.sin(camYaw)*Math.cos(camPitch),Math.sin(camPitch),Math.cos(camYaw)*Math.cos(camPitch)).normalize();
+  const want=started?camDist:12;ray.set(tgt,dir);ray.far=want;const hit=ray.intersectObjects(walls)[0];const d=hit?Math.max(1,hit.distance-.3):want;
+  curDist=d<curDist?d:curDist+(d-curDist)*Math.min(1,dt*5);camera.position.copy(tgt).addScaledVector(dir,curDist);camera.lookAt(tgt);
+  lantern.position.set(px,py+2.4,pz);
+}
+let last=performance.now(),time=0;
+function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;time+=dt;if(started&&!paused)step(dt);else if(!started)camYaw+=dt*.1;animate(dt,time);updateCam(dt);renderer.render(scene,camera);requestAnimationFrame(loop)}
+
+$('#startForm').addEventListener('submit',e=>{
+  e.preventDefault();me.nick=$('#nick').value.trim()||'신입생';LS.set('owl-me',me);
+  player=makeWizard(me);scene.add(player);const nt=tag(me.nick,null);nt.scale.multiplyScalar(.7);nt.position.y=me.hat?3.5:3;player.add(nt);
+  shadow=new T.Mesh(new T.CircleGeometry(.55,24),basic('#000',{transparent:true,opacity:.35}));shadow.rotation.x=-Math.PI/2;scene.add(shadow);
+  camYaw=0;curDist=12;$('#start').hidden=true;started=true;paused=false;t0=performance.now();cv.focus();
+  setTimeout(()=>toast('입구 홀','먼저 가운데 놓인 입학 통지서를 읽어 보자'),300);
+});
+const fontsReady=document.fonts?Promise.race([Promise.all([document.fonts.load('800 48px "Nanum Myeongjo"'),document.fonts.load('700 48px "Noto Sans KR"')]),new Promise(r=>setTimeout(r,2500))]):Promise.resolve();
+fontsReady.catch(()=>{}).then(()=>{buildRooms();buildProps();ROOMS[0].flames.forEach(f=>f.visible=true);requestAnimationFrame(loop)});
+}
+}
+</script>
+</body>
+</html>
